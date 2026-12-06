@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from typing import Literal
 
 from opentelemetry import trace
 from pydantic import ValidationError
@@ -19,16 +20,18 @@ from src.tribunal.nodes.load_context import load_context_node
 from src.tribunal.nodes.output_guard import output_guard_node
 from src.tribunal.nodes.verdict_merger import verdict_merger_node
 from src.tribunal.protocols import HoldContextLoader, HoldServicePort, InvestigationRepository
-from src.tribunal.state import AnalystFinding, InvestigationState, ReviewIssue
+from src.tribunal.state import AnalystFinding, InvestigationState, ReviewIssue, ReviewVerdict
 
 _tracer = trace.get_tracer("finshield.tribunal.graph")
 
 MAX_SPECIALIST_RETRIES = 2
 DEFAULT_DEADLINE_SECONDS = 30.0
 
+type SpecialistRole = Literal["social_engineering", "device_compromise"]
+
 
 async def _run_specialist_safe(
-    target: str,
+    target: SpecialistRole,
     state: InvestigationState,
     *,
     harness: LLMHarness,
@@ -55,9 +58,9 @@ async def _run_specialist_safe(
                 model_tier=model_tier,
             )
         return finding, None
-    except (ValidationError, ValueError) as exc:
+    except ValueError as exc:
         return None, ReviewIssue(
-            target_agent=target,  # type: ignore[arg-type]
+            target_agent=target,
             kind="SCHEMA",
             detail=f"Specialist output failed validation: {exc}",
         )
@@ -72,24 +75,29 @@ async def _execute_llm_pipeline(
     """Run fan-out, join, reviewer retry loop, verdict_merger, explainer, and output_guard."""
     # 3a & 3b. Parallel fan-out + explicit join (FR-502)
     with _tracer.start_as_current_span("tribunal.specialists_fanout"):
-        (social_res, social_err), (device_res, device_err) = await asyncio.gather(
-            _run_specialist_safe(
-                "social_engineering",
-                state,
-                harness=harness,
-                mcp_session=mcp_session,
-                critique=None,
-                model_tier="light",
-            ),
-            _run_specialist_safe(
-                "device_compromise",
-                state,
-                harness=harness,
-                mcp_session=mcp_session,
-                critique=None,
-                model_tier="light",
-            ),
-        )
+        async with asyncio.TaskGroup() as group:
+            social_task = group.create_task(
+                _run_specialist_safe(
+                    "social_engineering",
+                    state,
+                    harness=harness,
+                    mcp_session=mcp_session,
+                    critique=None,
+                    model_tier="light",
+                )
+            )
+            device_task = group.create_task(
+                _run_specialist_safe(
+                    "device_compromise",
+                    state,
+                    harness=harness,
+                    mcp_session=mcp_session,
+                    critique=None,
+                    model_tier="light",
+                )
+            )
+        social_res, social_err = social_task.result()
+        device_res, device_err = device_task.result()
     state = state.model_copy(update={"social": social_res, "device": device_res})
 
     # 4. Reviewer loop with per-specialist retry cap of 2 (FR-503, FR-505)
@@ -99,13 +107,10 @@ async def _execute_llm_pipeline(
     while True:
         with _tracer.start_as_current_span("tribunal.reviewer"):
             if pending_schema_issues:
-                from src.tribunal.state import ReviewVerdict
-
-                targets = sorted({i.target_agent for i in pending_schema_issues})
                 verdict = ReviewVerdict(
                     passed=False,
                     issues=pending_schema_issues,
-                    retry_targets=targets,  # type: ignore[arg-type]
+                    retry_targets=sorted({i.target_agent for i in pending_schema_issues}),
                 )
                 pending_schema_issues = []
             else:
@@ -117,7 +122,10 @@ async def _execute_llm_pipeline(
         if verdict.passed:
             break
 
-        targets = list(verdict.retry_targets) or ["social_engineering", "device_compromise"]
+        targets: list[SpecialistRole] = list(dict.fromkeys(verdict.retry_targets)) or [
+            "social_engineering",
+            "device_compromise",
+        ]
         # Check if any target has exhausted the max retry cap (2)
         if any(attempts.get(t, 0) >= MAX_SPECIALIST_RETRIES for t in targets):
             fb = fallback_explainer_node(state, escalated=True)
@@ -128,25 +136,28 @@ async def _execute_llm_pipeline(
             attempts[t] = attempts.get(t, 0) + 1
         state = state.model_copy(update={"attempts": attempts})
 
-        issues_by_target: dict[str, list[ReviewIssue]] = {
+        issues_by_target: dict[SpecialistRole, list[ReviewIssue]] = {
             t: [i for i in verdict.issues if i.target_agent == t] for t in targets
         }
-        rerun_tasks = [
-            _run_specialist_safe(
-                t,
-                state,
-                harness=harness,
-                mcp_session=mcp_session,
-                critique=issues_by_target.get(t),
-                model_tier="strong",
-            )
-            for t in targets
-        ]
-        results = await asyncio.gather(*rerun_tasks)
+        async with asyncio.TaskGroup() as group:
+            rerun_tasks = {
+                target: group.create_task(
+                    _run_specialist_safe(
+                        target,
+                        state,
+                        harness=harness,
+                        mcp_session=mcp_session,
+                        critique=issues_by_target[target],
+                        model_tier="strong",
+                    )
+                )
+                for target in targets
+            }
 
         updates: dict[str, object] = {}
         new_schema_issues: list[ReviewIssue] = []
-        for target, (finding, err) in zip(targets, results, strict=True):
+        for target, task in rerun_tasks.items():
+            finding, err = task.result()
             if target == "social_engineering":
                 updates["social"] = finding
             else:

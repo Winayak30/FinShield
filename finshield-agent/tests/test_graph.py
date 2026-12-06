@@ -4,9 +4,11 @@ import asyncio
 from collections.abc import Callable
 from typing import Any, TypeVar
 
+import pytest
 from pydantic import BaseModel
 
 from src.mcp.server import InMemoryMCPDataSource, InvestigationIdentity, InvestigationMCPSession
+from src.tribunal import graph
 from src.tribunal.graph import run_tribunal_graph
 from src.tribunal.harness import CircuitBreaker, LLMHarness, ModelTier
 from src.tribunal.protocols import HoldTransitionResult, InvestigationRecord
@@ -244,7 +246,7 @@ def test_targeted_retry_cap_exhausted_escalates_and_keeps_hold():
     assert state.brief is not None and state.brief.independently_reviewed is False
 
 
-def test_worker_tool_budget_covers_two_retries_of_both_specialists():
+def test_worker_deduplicates_retry_targets_and_budgets_both_specialists():
     def handler(sys_p: str, user_p: str, schema: type[Any], tier: ModelTier) -> BaseModel:
         if schema is AnalystFinding:
             is_social = "SocialEngineeringAnalyst" in sys_p
@@ -262,7 +264,7 @@ def test_worker_tool_budget_covers_two_retries_of_both_specialists():
                 ReviewIssue(target_agent="social_engineering", kind="OTHER", detail="Retry."),
                 ReviewIssue(target_agent="device_compromise", kind="OTHER", detail="Retry."),
             ],
-            retry_targets=["social_engineering", "device_compromise"],
+            retry_targets=["social_engineering", "device_compromise", "social_engineering"],
         )
 
     provider = FakeLLMProvider(handler)
@@ -308,6 +310,43 @@ def test_deadline_timeout_and_cancelled_hold_refusal():
     assert state.status == "FALLBACK"
     assert hold_svc.state == "CANCELLED_BY_PAYER"
     assert hold_svc.notifications == []
+
+
+def test_specialist_failure_cancels_sibling_before_fallback(monkeypatch: pytest.MonkeyPatch):
+    async def run():
+        device_started = asyncio.Event()
+        device_stopped = asyncio.Event()
+
+        async def fail_social(*args, **kwargs):
+            await device_started.wait()
+            raise RuntimeError("Provider unavailable")
+
+        async def wait_for_device(*args, **kwargs):
+            device_started.set()
+            try:
+                await asyncio.Future()
+            finally:
+                device_stopped.set()
+
+        monkeypatch.setattr(graph, "run_social_engineering_analyst", fail_social)
+        monkeypatch.setattr(graph, "run_device_compromise_analyst", wait_for_device)
+
+        state = await run_tribunal_graph(
+            InvestigationState(
+                investigation_id="inv_error",
+                hold_id="hold_error",
+                evaluation_id="eval_error",
+                fast_path=_snapshot(),
+            ),
+            harness=LLMHarness(FakeLLMProvider(lambda *_: ReviewVerdict(passed=True))),
+            mcp_session=_new_session(),
+            deadline_seconds=1,
+        )
+
+        assert state.status == "FALLBACK"
+        assert device_stopped.is_set()
+
+    asyncio.run(run())
 
 
 def test_circuit_breaker_open_routes_to_fallback():
