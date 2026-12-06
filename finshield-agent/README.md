@@ -24,6 +24,7 @@
 15. [Requirement traceability](#15-requirement-traceability)
 16. [Acceptance scenarios](#16-acceptance-scenarios)
 17. [Open decisions](#17-open-decisions)
+18. [Run the Stage 3 demo locally](#18-run-the-stage-3-demo-locally)
 
 ---
 
@@ -465,3 +466,23 @@ finshield/
 | 3 | **When does `expires_at` start?** The token lasts 15 minutes. A slow tribunal could eat the nominee's window. | Start the clock at `AWAITING_NOMINEE`. |
 | 4 | **What does a raised risk change in practice?** FR-409 allows raising risk but defines no consequence. | Surface it in the analyst console and brief, and allow recommending analyst escalation. Never auto-BLOCK. |
 | 5 | **Reviewer model tier.** FR-901 says the stronger model is used only on escalation. | Light model first pass, strong model on retry. Revisit using eval results. |
+
+## 18. Run the Stage 3 demo locally
+
+```bash
+cd finshield-agent
+uv sync --locked
+uv run --locked pytest
+uv run --locked uvicorn src.server:app --host 127.0.0.1 --port 8001
+```
+
+Open `http://127.0.0.1:8001/docs` and submit the default request to
+`POST /tribunal/investigate`. Use the same hold ID with
+`GET /tribunal/investigations/{hold_id}` to inspect the result. The demo uses
+`asyncio` orchestration, a deterministic model provider, and in-memory hold,
+investigation, and tool data. The data resets when the server stops.
+
+To try live Gemini with synthetic data, set `GEMINI_API_KEY` locally and send
+`use_live_gemini: true`. Run the demo on the loopback address because it accepts
+synthetic hold context directly. Production LangGraph, ARQ, persistent storage,
+and the backend FastMCP connection remain integration work.
