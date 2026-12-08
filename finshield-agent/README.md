@@ -25,6 +25,7 @@
 16. [Acceptance scenarios](#16-acceptance-scenarios)
 17. [Open decisions](#17-open-decisions)
 18. [Run the Stage 3 demo locally](#18-run-the-stage-3-demo-locally)
+19. [Stage 4 durable worker integration](#19-stage-4-durable-worker-integration)
 
 ---
 
@@ -486,3 +487,29 @@ To try live Gemini with synthetic data, set `GEMINI_API_KEY` locally and send
 `use_live_gemini: true`. Run the demo on the loopback address because it accepts
 synthetic hold context directly. Production LangGraph, ARQ, persistent storage,
 and the backend FastMCP connection remain integration work.
+
+## 19. Stage 4 durable worker integration
+
+Apply `migrations/001_tribunal_integration.sql` to PostgreSQL and install
+`uv sync --locked --extra worker`. In the real hold service, call
+`record_pending_hold` on the same PostgreSQL connection and transaction as the
+fund lock. The relay publishes only committed holds. The ARQ worker takes a
+transaction-scoped lock per hold and stores the outcome, tool references, and
+follow-up outbox events together. If the hold is no longer pending, it discards
+the result. A periodic sweep retries old dispatches for unfinished holds.
+
+Expose `WorkerSettings = build_worker_settings(...)` from the service's worker
+configuration module and launch it with `uv run --extra worker arq <module>.WorkerSettings`.
+Supply PostgreSQL and Redis DSNs, a harness factory, and a hold-scoped data-source
+factory. `RemoteMCPDataSource` adapts an authenticated MCP client to the four
+typed tools. The client session must already be bound to the hold by the backend.
+
+The backend payment endpoint still returns a synthetic verdict. Wiring the real
+hold transaction, authenticated MCP tools, and notification and escalation
+consumers requires backend implementations of those interfaces. The worker queues
+follow-up events for those consumers. Consumers must handle duplicate delivery
+and recheck hold state before sending notifications.
+
+Use disposable service instances and set `STAGE4_TEST_POSTGRES_DSN` and
+`STAGE4_TEST_REDIS_DSN` to run the Stage 4 integration tests with
+`uv run --locked --extra worker pytest`.
