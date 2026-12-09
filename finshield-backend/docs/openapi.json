@@ -1,0 +1,925 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FinShield API",
+    "version": "0.2.0"
+  },
+  "paths": {
+    "/v1/payments/evaluate": {
+      "post": {
+        "summary": "Evaluate Payment",
+        "description": "Evaluate payment risk inside <300ms fail-open SLA with idempotency and HOLD queueing.",
+        "operationId": "evaluate_payment_v1_payments_evaluate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/holds/{evaluation_id}": {
+      "get": {
+        "summary": "Get Hold Details",
+        "description": "Return real hold details, status, expiry, nominee brief, and tribunal findings.",
+        "operationId": "get_hold_details_v1_holds__evaluation_id__get",
+        "parameters": [
+          {
+            "name": "evaluation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Evaluation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NomineeHoldDetailsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/holds/{evaluation_id}/resolve": {
+      "post": {
+        "summary": "Resolve Hold",
+        "description": "Resolve a held payment after token signature, single-use nonce, OTP & ack checks.",
+        "operationId": "resolve_hold_v1_holds__evaluation_id__resolve_post",
+        "parameters": [
+          {
+            "name": "evaluation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Evaluation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NomineeResolutionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NomineeResolutionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/holds": {
+      "get": {
+        "summary": "List Holds",
+        "description": "List holds for the Fraud Analyst Console.",
+        "operationId": "list_holds_v1_holds_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HoldSummaryItem"
+                  },
+                  "title": "Response List Holds V1 Holds Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/holds/{evaluation_id}/unfreeze": {
+      "post": {
+        "summary": "Unfreeze Hold",
+        "description": "Two-step dual-analyst unfreeze flow transitioning eligible holds to UNFROZEN.",
+        "operationId": "unfreeze_hold_v1_holds__evaluation_id__unfreeze_post",
+        "parameters": [
+          {
+            "name": "evaluation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Evaluation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnfreezeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnfreezeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "summary": "Health Check",
+        "description": "Postgres + Redis readiness check with latency measurement.",
+        "operationId": "health_check_v1_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/metrics/summary": {
+      "get": {
+        "summary": "Metrics Summary",
+        "description": "Aggregate evaluation counts, fail-open count, and p50/p95 latency.",
+        "operationId": "metrics_summary_v1_metrics_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsSummaryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ActionEnum": {
+        "type": "string",
+        "enum": [
+          "APPROVE",
+          "REJECT"
+        ],
+        "title": "ActionEnum"
+      },
+      "DeviceSignalsInput": {
+        "properties": {
+          "remote_access_tool_detected": {
+            "type": "boolean",
+            "title": "Remote Access Tool Detected",
+            "default": false
+          },
+          "remote_access_tool_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Access Tool Name"
+          },
+          "screen_share_active": {
+            "type": "boolean",
+            "title": "Screen Share Active",
+            "default": false
+          },
+          "call_in_progress": {
+            "type": "boolean",
+            "title": "Call In Progress",
+            "default": false
+          },
+          "accessibility_service_abuse": {
+            "type": "boolean",
+            "title": "Accessibility Service Abuse",
+            "default": false
+          },
+          "overlay_detected": {
+            "type": "boolean",
+            "title": "Overlay Detected",
+            "default": false
+          },
+          "new_device": {
+            "type": "boolean",
+            "title": "New Device",
+            "default": false
+          },
+          "device_age_days": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Device Age Days",
+            "default": 365
+          }
+        },
+        "type": "object",
+        "title": "DeviceSignalsInput",
+        "description": "Optional client telemetry signals passed by the host SDK."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "postgres": {
+            "type": "string",
+            "title": "Postgres"
+          },
+          "redis": {
+            "type": "string",
+            "title": "Redis"
+          },
+          "db_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Db Latency Ms"
+          },
+          "redis_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redis Latency Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "postgres",
+          "redis"
+        ],
+        "title": "HealthResponse"
+      },
+      "HoldSummaryItem": {
+        "properties": {
+          "hold_id": {
+            "type": "string",
+            "title": "Hold Id"
+          },
+          "evaluation_id": {
+            "type": "string",
+            "title": "Evaluation Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "amount_paise": {
+            "type": "integer",
+            "title": "Amount Paise"
+          },
+          "payee_vpa_masked": {
+            "type": "string",
+            "title": "Payee Vpa Masked"
+          },
+          "mcc_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mcc Category"
+          },
+          "risk_score": {
+            "type": "number",
+            "title": "Risk Score"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hold_id",
+          "evaluation_id",
+          "status",
+          "amount_paise",
+          "payee_vpa_masked",
+          "risk_score",
+          "expires_at",
+          "created_at"
+        ],
+        "title": "HoldSummaryItem"
+      },
+      "MetricsSummaryResponse": {
+        "properties": {
+          "total_evaluations": {
+            "type": "integer",
+            "title": "Total Evaluations"
+          },
+          "verdict_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Verdict Counts"
+          },
+          "fail_open_count": {
+            "type": "integer",
+            "title": "Fail Open Count"
+          },
+          "active_holds_count": {
+            "type": "integer",
+            "title": "Active Holds Count"
+          },
+          "latency_p50_ms": {
+            "type": "number",
+            "title": "Latency P50 Ms"
+          },
+          "latency_p95_ms": {
+            "type": "number",
+            "title": "Latency P95 Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_evaluations",
+          "verdict_counts",
+          "fail_open_count",
+          "active_holds_count",
+          "latency_p50_ms",
+          "latency_p95_ms"
+        ],
+        "title": "MetricsSummaryResponse"
+      },
+      "NomineeHoldDetailsResponse": {
+        "properties": {
+          "evaluation_id": {
+            "type": "string",
+            "title": "Evaluation Id"
+          },
+          "payer_name": {
+            "type": "string",
+            "title": "Payer Name"
+          },
+          "payee_vpa": {
+            "type": "string",
+            "title": "Payee Vpa"
+          },
+          "amount_paise": {
+            "type": "integer",
+            "title": "Amount Paise"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "PENDING"
+          },
+          "mcc_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mcc Category"
+          },
+          "nominee_brief": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nominee Brief"
+          },
+          "tribunal_findings": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tribunal Findings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluation_id",
+          "payer_name",
+          "payee_vpa",
+          "amount_paise",
+          "reasons",
+          "expires_at"
+        ],
+        "title": "NomineeHoldDetailsResponse"
+      },
+      "NomineeResolutionRequest": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "action": {
+            "$ref": "#/components/schemas/ActionEnum"
+          },
+          "simulated_otp": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Simulated Otp"
+          },
+          "acknowledgment_checked": {
+            "type": "boolean",
+            "title": "Acknowledgment Checked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "action",
+          "simulated_otp",
+          "acknowledgment_checked"
+        ],
+        "title": "NomineeResolutionRequest"
+      },
+      "NomineeResolutionResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "new_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "message"
+        ],
+        "title": "NomineeResolutionResponse"
+      },
+      "PaymentRequest": {
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "description": "Transport metadata; excluded from input_hash"
+          },
+          "payer_vpa": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9]{1,63}$",
+            "title": "Payer Vpa",
+            "description": "Payer's UPI ID"
+          },
+          "payee_vpa": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9]{1,63}$",
+            "title": "Payee Vpa",
+            "description": "Payee's UPI ID"
+          },
+          "amount_paise": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Paise",
+            "description": "Transaction amount in paise (INR x 100)"
+          },
+          "merchant_mcc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merchant Mcc",
+            "description": "4-digit ISO 18245 Merchant Category Code (e.g. 8062, 5912)"
+          },
+          "memo": {
+            "type": "string",
+            "title": "Memo",
+            "description": "Optional payment note/memo",
+            "default": ""
+          },
+          "nominee_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nominee Id",
+            "description": "Registered trusted nominee ID"
+          },
+          "device_signals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceSignalsInput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional mobile SDK device & session signals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "idempotency_key",
+          "payer_vpa",
+          "payee_vpa",
+          "amount_paise"
+        ],
+        "title": "PaymentRequest"
+      },
+      "PaymentResponse": {
+        "properties": {
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "risk_score": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Risk Score"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "evaluation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Id"
+          },
+          "policy_version": {
+            "type": "string",
+            "title": "Policy Version"
+          },
+          "input_hash": {
+            "type": "string",
+            "title": "Input Hash",
+            "description": "sha256 hex over the canonical decision inputs"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "fail_open_triggered": {
+            "type": "boolean",
+            "title": "Fail Open Triggered",
+            "default": false
+          },
+          "mcc_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mcc Category"
+          },
+          "resolution_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Token"
+          },
+          "simulated_otp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulated Otp"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verdict",
+          "risk_score",
+          "reasons",
+          "policy_version",
+          "input_hash"
+        ],
+        "title": "PaymentResponse"
+      },
+      "UnfreezeRequest": {
+        "properties": {
+          "analyst_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Analyst Id"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "analyst_id",
+          "reason"
+        ],
+        "title": "UnfreezeRequest"
+      },
+      "UnfreezeResponse": {
+        "properties": {
+          "evaluation_id": {
+            "type": "string",
+            "title": "Evaluation Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "completed": {
+            "type": "boolean",
+            "title": "Completed"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluation_id",
+          "status",
+          "completed",
+          "message"
+        ],
+        "title": "UnfreezeResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "Verdict": {
+        "type": "string",
+        "enum": [
+          "ALLOW",
+          "STEP_UP",
+          "HOLD",
+          "BLOCK"
+        ],
+        "title": "Verdict"
+      }
+    }
+  }
+}
